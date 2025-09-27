@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Jogo da Letra I - Educação Infantil</title>
+  <style>
+    :root{--bg:#fff7e6;--card:#fff;--accent:#4a90e2;--accent2:#f5a623;--text:#333}
+    *{box-sizing:border-box}
+    body{font-family:Inter, system-ui, -apple-system, sans-serif; margin:0; background:linear-gradient(180deg,var(--bg),#fff); color:var(--text);}
+    header{padding:18px; text-align:center}
+    h1{margin:0 0 6px; font-size:1.6rem}
+    p.lead{margin:0; opacity:.8}
+    .container{max-width:920px; margin:18px auto; padding:12px}
+    .games{display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(280px,1fr));}
+    .card{background:var(--card); border-radius:14px; padding:14px; box-shadow:0 6px 18px rgba(0,0,0,.06)}
+
+    /* Click game */
+    .play-area{min-height:200px; display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:12px}
+    .letter{width:78px; height:78px; display:flex; align-items:center; justify-content:center; font-size:2.4rem; border-radius:12px; background:#f2f7ff; cursor:pointer; user-select:none; box-shadow:0 6px 14px rgba(74,144,226,.12)}
+    .letter.wrong{background:#ffecec; transform:scale(.95);}
+    .letter.right{background:#e8fff0; transform:scale(1.03);}
+
+    /* Drag game */
+    .drag-row{display:flex; gap:12px; justify-content:center; flex-wrap:wrap}
+    .draggable{width:70px; height:70px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:2rem; background:#fff; border:2px dashed #e6e6e6; cursor:grab}
+    .target{width:120px; height:110px; border-radius:12px; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:6px; border:2px dashed #ddd; background:#fcfcff}
+    .target.ok{border-color:var(--accent)}
+
+    footer{margin-top:14px; text-align:center; font-size:0.9rem; opacity:.8}
+    .controls{display:flex; gap:8px; justify-content:center; margin-top:8px}
+    button{background:var(--accent); color:#fff; border:none; padding:10px 14px; border-radius:10px; cursor:pointer}
+    button.alt{background:var(--accent2)}
+    .score{font-size:1rem; font-weight:700}
+    .small{font-size:0.9rem}
+    @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Jogo da Letra <span style="color:var(--accent)">I</span></h1>
+    <p class="lead">Dois mini-jogos: <strong>Clique no I</strong> e <strong>Arraste para a imagem</strong>. Feito para crianças (4–6 anos).</p>
+  </header>
+
+  <main class="container">
+    <div class="games">
+      <!-- Click game -->
+      <section class="card" id="clickGame">
+        <h2>1) Clique no I</h2>
+        <p class="small">Clique apenas nas letras <strong>I</strong>. Pontos por acerto, perca tempo por erro.</p>
+        <div class="play-area" id="clickArea"></div>
+        <div class="controls">
+          <button id="startClick">Começar</button>
+          <button class="alt" id="resetClick">Reiniciar</button>
+        </div>
+        <p style="text-align:center; margin-top:8px"><span class="score">Pontos: <span id="scoreClick">0</span></span></p>
+      </section>
+
+      <!-- Drag & Drop game -->
+      <section class="card" id="dragGame">
+        <h2>2) Arraste a letra I</h2>
+        <p class="small">Arraste a letra até a figura correta que começa com <strong>I</strong> (Igreja, Ilha, Inseto...).</p>
+
+        <div style="display:flex; gap:14px; justify-content:space-between; align-items:flex-start; flex-wrap:wrap">
+          <div style="flex:1; min-width:200px">
+            <div class="drag-row" id="draggables"></div>
+            <div class="controls">
+              <button id="shuffle">Embaralhar</button>
+              <button class="alt" id="resetDrag">Reiniciar</button>
+            </div>
+          </div>
+          <div style="flex:1; min-width:240px">
+            <div id="targets" style="display:grid; gap:10px; grid-template-columns:repeat(1,1fr)"></div>
+            <p style="text-align:center; margin-top:8px"><span class="score">Acertos: <span id="scoreDrag">0</span> / <span id="totalDrag">0</span></span></p>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <footer>
+      <small>Dica: fale o som /i/ em voz alta quando a criança acerta — reforço auditivo ajuda muito!</small>
+    </footer>
+  </main>
+
+<script>
+  // --- Click game logic ---
+  const clickArea = document.getElementById('clickArea');
+  const startClick = document.getElementById('startClick');
+  const resetClick = document.getElementById('resetClick');
+  const scoreClickEl = document.getElementById('scoreClick');
+  let scoreClick = 0;
+  let clickIntervalId = null;
+
+  function randomLetter(){
+    const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    return letters[Math.floor(Math.random()*letters.length)];
+  }
+
+  function spawnLetters(n=9){
+    clickArea.innerHTML = '';
+    const choices = [];
+    // ensure some Is present
+    const numI = Math.max(1, Math.floor(n/4));
+    for(let i=0;i<numI;i++) choices.push('I');
+    while(choices.length<n){ choices.push(randomLetter()); }
+    // shuffle
+    for(let i=choices.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [choices[i],choices[j]]=[choices[j],choices[i]] }
+
+    choices.forEach(l=>{
+      const div = document.createElement('div');
+      div.className='letter';
+      div.textContent = l;
+      div.addEventListener('click', ()=>{
+        if(div.dataset.clicked) return;
+        div.dataset.clicked = '1';
+        if(l==='I'){
+          div.classList.add('right');
+          scoreClick += 10;
+          playBeep(true);
+        } else {
+          div.classList.add('wrong');
+          scoreClick = Math.max(0, scoreClick - 5);
+          playBeep(false);
+        }
+        scoreClickEl.textContent = scoreClick;
+      });
+      clickArea.appendChild(div);
+    });
+  }
+
+  startClick.addEventListener('click', ()=>{ spawnLetters(12); scoreClick=0; scoreClickEl.textContent=0; });
+  resetClick.addEventListener('click', ()=>{ spawnLetters(9); scoreClick=0; scoreClickEl.textContent=0; });
+
+  // --- Drag & Drop game logic ---
+  const draggablesEl = document.getElementById('draggables');
+  const targetsEl = document.getElementById('targets');
+  const shuffleBtn = document.getElementById('shuffle');
+  const resetDragBtn = document.getElementById('resetDrag');
+  const scoreDragEl = document.getElementById('scoreDrag');
+  const totalDragEl = document.getElementById('totalDrag');
+  let scoreDrag = 0;
+
+  // words: each object {name, emoji, startsWithI}
+  const ITEMS = [
+    {name:'Igreja', emoji:'⛪', ok:true},
+    {name:'Ilha', emoji:'🏝️', ok:true},
+    {name:'Inseto', emoji:'🐞', ok:true},
+    {name:'Casa', emoji:'🏠', ok:false},
+    {name:'Bola', emoji:'⚽', ok:false},
+    {name:'Sol', emoji:'☀️', ok:false}
+  ];
+
+  function makeDraggables(){
+    draggablesEl.innerHTML='';
+    // only draggable letters: include several I and some other letters
+    const letters = ['I','i','L','A','T','M', 'i'];
+    // shuffle
+    for(let i=letters.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [letters[i],letters[j]]=[letters[j],letters[i]] }
+    letters.forEach(l=>{
+      const d = document.createElement('div'); d.className='draggable'; d.draggable = true; d.textContent = l;
+      d.addEventListener('dragstart', (e)=>{ e.dataTransfer.setData('text/plain', l); d.classList.add('dragging'); });
+      d.addEventListener('dragend', ()=>{ d.classList.remove('dragging'); });
+      // touch support: tap to pick
+      draggablesEl.appendChild(d);
+    });
+  }
+
+  function makeTargets(){
+    targetsEl.innerHTML='';
+    const shuffled = ITEMS.slice();
+    for(let i=shuffled.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [shuffled[i],shuffled[j]]=[shuffled[j],shuffled[i]] }
+    shuffled.forEach(item=>{
+      const t = document.createElement('div'); t.className='target'; t.dataset.ok = item.ok ? '1' : '0';
+      t.innerHTML = `<div style="font-size:2.2rem">${item.emoji}</div><div class="small">${item.name}</div>`;
+      t.addEventListener('dragover', (e)=>{ e.preventDefault(); });
+      t.addEventListener('drop', (e)=>{
+        e.preventDefault(); const letter = e.dataTransfer.getData('text/plain'); onDrop(letter, t);
+      });
+      // for touch devices: allow clicking to test last selected letter
+      targetsEl.appendChild(t);
+    });
+    totalDragEl.textContent = ITEMS.filter(i=>i.ok).length;
+  }
+
+  function onDrop(letter, target){
+    const isLetterI = letter.toUpperCase()==='I';
+    const targetOk = target.dataset.ok === '1';
+    if(isLetterI && targetOk){
+      target.classList.add('ok');
+      scoreDrag++;
+      playBeep(true);
+      // remove one draggable I from list
+      removeOneI();
+      // disable this target
+      target.dataset.ok = '0';
+    } else {
+      // small shake
+      target.animate([{transform:'translateX(-6px)'},{transform:'translateX(6px)'},{transform:'translateX(0)'}],{duration:300});
+      playBeep(false);
+    }
+    scoreDragEl.textContent = scoreDrag;
+  }
+
+  function removeOneI(){
+    const nodes = Array.from(draggablesEl.querySelectorAll('.draggable'));
+    for(const n of nodes){ if(n.textContent.toUpperCase()==='I'){ n.remove(); return; } }
+  }
+
+  shuffleBtn.addEventListener('click', ()=>{ makeDraggables(); makeTargets(); scoreDrag=0; scoreDragEl.textContent=0; });
+  resetDragBtn.addEventListener('click', ()=>{ makeDraggables(); makeTargets(); scoreDrag=0; scoreDragEl.textContent=0; });
+
+  // init
+  spawnLetters(9);
+  makeDraggables();
+  makeTargets();
+
+  // --- simple sound feedback ---
+  function playBeep(ok){
+    try{
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const o = ctx.createOscillator(); const g = ctx.createGain();
+      o.connect(g); g.connect(ctx.destination);
+      if(ok){ o.frequency.value = 880; } else { o.frequency.value = 240; }
+      g.gain.value = 0.05;
+      o.start(); setTimeout(()=>{ o.stop(); ctx.close(); }, 120);
+    }catch(e){ /* audio not available */ }
+  }
+
+  // make touch-friendly: tapping a letter selects it and then tapping a target drops it
+  let lastTappedLetter = null;
+  document.addEventListener('click', (e)=>{
+    const el = e.target.closest('.draggable');
+    if(el){ // selected letter
+      // visually highlight
+      Array.from(draggablesEl.querySelectorAll('.draggable')).forEach(n=>n.style.border='2px dashed #e6e6e6');
+      el.style.border='2px solid var(--accent)';
+      lastTappedLetter = el.textContent;
+      return;
+    }
+    const target = e.target.closest('.target');
+    if(target && lastTappedLetter){ onDrop(lastTappedLetter, target); lastTappedLetter=null; Array.from(draggablesEl.querySelectorAll('.draggable')).forEach(n=>n.style.border='2px dashed #e6e6e6'); }
+  });
+
+  // Accessibility: allow keyboard clicking letters in click game
+  clickArea.addEventListener('keydown', (e)=>{
+    if(e.key && e.key.toUpperCase()==='I'){
+      const letterEls = Array.from(clickArea.querySelectorAll('.letter'));
+      const firstI = letterEls.find(d=>d.textContent==='I' && !d.dataset.clicked);
+      if(firstI) firstI.click();
+    }
+  });
+
+</script>
+</body>
+</html>
